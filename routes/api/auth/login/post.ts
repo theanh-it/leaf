@@ -1,13 +1,26 @@
+// khai báo các package cài từ npm
 import type { Context } from "elysia";
 import { z } from "zod";
+// end
 
 import { prisma } from "@/database";
+
+// helper
 import { comparePassword } from "@/helpers/password";
 import { validateData } from "@/helpers/request";
 import { createErrorMessage, createSuccessMessage } from "@/helpers/response";
 import { signJWT } from "@/helpers/auth";
-import { USER_PUBLIC_SELECT } from "@/helpers/user";
+// end helper
 
+// constants
+import { USER_PUBLIC_SELECT } from "@/helpers/user";
+// end constants
+
+// types
+import type { BodyJWT } from "@/types";
+// end types
+
+// validate
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(255),
   password: z
@@ -21,21 +34,69 @@ const loginSchema = z.object({
   remember: z.boolean().default(false),
 });
 
+type LoginBody = z.infer<typeof loginSchema>;
+// end validate
+
 export default async (context: Context) => {
-  const validation = await validateData(context.body, loginSchema);
-  if (validation.errors) {
-    return context.status(
-      422,
-      createErrorMessage({
-        status: "validation_error",
-        message: "validation.error",
-        result: validation.errors,
-      })
-    );
+  const body = context.body as LoginBody;
+
+  const resultValidate = await validateData<LoginBody>(body, loginSchema);
+
+  if (resultValidate.errors) {
+    const errorMessage = createErrorMessage({
+      result: resultValidate.errors,
+      message: "validation.error",
+    });
+
+    return context.status(422, errorMessage);
   }
 
-  const data = validation.output;
-  const user = await prisma.user.findFirst({
+  const data = resultValidate.output;
+
+  const user = await getUser(data);
+
+  if (!user) {
+    const errorMessage = createErrorMessage({
+      message: "login.failed",
+      result: {
+        username: "login.usernameNotFound",
+      },
+    });
+
+    return context.status(422, errorMessage);
+  }
+
+  const isPasswordValid = await comparePassword(body.password, user.password);
+
+  if (!isPasswordValid) {
+    const errorMessage = createErrorMessage({
+      message: "login.failed",
+      result: {
+        password: "login.passwordNotMatch",
+      },
+    });
+
+    return context.status(422, errorMessage);
+  }
+
+  const bodyJWT: BodyJWT = {
+    id: user.id,
+    username: user.username,
+    deviceId: body.deviceId,
+  };
+
+  const token = await signJWT(bodyJWT, data.remember);
+  const { password, ...profile } = user;
+
+  return createSuccessMessage({
+    message: "login.success",
+    result: { token, user: profile },
+  });
+};
+
+// functions
+const getUser = (data: any) => {
+  return prisma.user.findFirst({
     where: {
       OR: [
         { username: data.username },
@@ -45,30 +106,5 @@ export default async (context: Context) => {
     },
     select: { ...USER_PUBLIC_SELECT, password: true },
   });
-
-  if (!user || !(await comparePassword(data.password, user.password))) {
-    return context.status(
-      401,
-      createErrorMessage({
-        message: "login.failed",
-        result: { password: "login.invalidCredentials" },
-      })
-    );
-  }
-  if (user.status !== "active") {
-    return context.status(
-      403,
-      createErrorMessage({ message: "auth.accountUnavailable" })
-    );
-  }
-
-  const token = await signJWT(
-    { id: user.id, username: user.username, deviceId: data.deviceId },
-    data.remember
-  );
-  const { password: _password, ...profile } = user;
-  return createSuccessMessage({
-    message: "login.success",
-    result: { token, user: profile },
-  });
 };
+// end functions

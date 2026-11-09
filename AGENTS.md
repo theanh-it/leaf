@@ -102,100 +102,129 @@ Luôn dùng alias khi import. **Tuyệt đối không** dùng relative path `../
 
 Mỗi file trong `routes/` export default một async function nhận `Context` từ Elysia. Luồng chuẩn: **validate → business logic → response**.
 
+**File mẫu chuẩn:** `routes/api/auth/login/post.ts`. Khi viết mới hoặc sửa API, tuân theo cách tổ chức của file này:
+
+- Import theo thứ tự: package bên ngoài → database → helper → constants → types. Chỉ khai báo nhóm có sử dụng.
+- Dùng comment phân nhóm như mẫu: `// khai báo các package cài từ npm` / `// end`, `// helper` / `// end helper`, `// constants` / `// end constants`, `// types` / `// end types`.
+- Schema Zod và type suy ra bằng `z.infer` đặt trong block `// validate` / `// end validate`, phía trên handler.
+- Handler lấy input, gọi `await validateData<BodyType>(body, schema)`, xử lý lỗi validation rồi mới chạy nghiệp vụ.
+- Sau validation, gán `const data = resultValidate.output` và dùng `data` cho các bước tiếp theo để giữ dữ liệu đã parse, trim, áp dụng default và strip field thừa.
+- Khi trả lỗi, tạo biến `const errorMessage = createErrorMessage({ ... })`, sau đó `return context.status(statusCode, errorMessage)`. Lỗi validation dùng HTTP `422`; lỗi nghiệp vụ dùng status phù hợp (tham khảo login dùng `422` cho sai thông tin đăng nhập).
+- Thành công trả trực tiếp `createSuccessMessage({ message, result })`.
+- Hàm phụ đặt dưới handler trong block `// functions` / `// end functions`, ưu tiên dạng `const functionName = (...) => { ... };`. Dùng type cụ thể thay cho `any`.
+
 ```typescript
+// khai báo các package cài từ npm
 import type { Context } from "elysia";
 import { z } from "zod";
+// end
+
 import { prisma } from "@/database";
+
+// helper
+import { comparePassword } from "@/helpers/password";
 import { validateData } from "@/helpers/request";
 import { createErrorMessage, createSuccessMessage } from "@/helpers/response";
+import { signJWT } from "@/helpers/auth";
+// end helper
 
-const schema = z.object({
-  username: z.string().min(3),
-  password: z.string().min(6),
+// constants
+import { USER_PUBLIC_SELECT } from "@/helpers/user";
+// end constants
+
+// types
+import type { BodyJWT } from "@/types";
+// end types
+
+// validate
+const loginSchema = z.object({
+  username: z.string().trim().min(1).max(255),
+  password: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
+      message: "users.passwordTooLong",
+    }),
+  deviceId: z.string().max(255).nullable().optional(),
+  remember: z.boolean().default(false),
 });
 
-export default async (context: Context) => {
-  const body = context.body as z.infer<typeof schema>;
+type LoginBody = z.infer<typeof loginSchema>;
+// end validate
 
-  // 1. Validate input
-  const resultValidate = await validateData(body, schema);
+export default async (context: Context) => {
+  const body = context.body as LoginBody;
+
+  const resultValidate = await validateData<LoginBody>(body, loginSchema);
+
   if (resultValidate.errors) {
-    return context.status(422, createErrorMessage({
-      message: "validation.error",
+    const errorMessage = createErrorMessage({
       result: resultValidate.errors,
-    }));
+      message: "validation.error",
+    });
+
+    return context.status(422, errorMessage);
   }
 
-  // 2. Business logic với Prisma
   const data = resultValidate.output;
-  const user = await prisma.user.findFirst({ where: { ... } });
 
-  // 3. Trả về response chuẩn
-  return createSuccessMessage({ message: "...", result: user });
+  const user = await getUser(data);
+
+  if (!user) {
+    const errorMessage = createErrorMessage({
+      message: "login.failed",
+      result: { username: "login.usernameNotFound" },
+    });
+
+    return context.status(422, errorMessage);
+  }
+
+  const isPasswordValid = await comparePassword(data.password, user.password);
+
+  if (!isPasswordValid) {
+    const errorMessage = createErrorMessage({
+      message: "login.failed",
+      result: { password: "login.passwordNotMatch" },
+    });
+
+    return context.status(422, errorMessage);
+  }
+
+  const bodyJWT: BodyJWT = {
+    id: user.id,
+    username: user.username,
+    deviceId: data.deviceId,
+  };
+
+  const token = await signJWT(bodyJWT, data.remember);
+  const { password, ...profile } = user;
+
+  return createSuccessMessage({
+    message: "login.success",
+    result: { token, user: profile },
+  });
 };
+
+// functions
+const getUser = (data: LoginBody) => {
+  return prisma.user.findFirst({
+    where: {
+      OR: [
+        { username: data.username },
+        { email: data.username },
+        { phone: data.username },
+      ],
+    },
+    select: { ...USER_PUBLIC_SELECT, password: true },
+  });
+};
+// end functions
 ```
 
 ### Tổ chức code trong route handler
 
-Khi logic của function chính quá dài, tách thành các function con và đặt **phía dưới** function chính (không đặt phía trên). Function chính giống như "mục lục" — mỗi dòng là một bước.
-
-```typescript
-export default async (context: Context) => {
-  const body = context.body as LoginBody;
-
-  const validationError = validateInput(body);
-  if (validationError) return validationError;
-
-  const user = await findUser(body.username);
-  if (isErrorResponse(user)) return user;
-
-  return await processLogin(body, user);
-};
-
-// ─── Function con đặt phía dưới ─────────────────────────────
-
-function validateInput(body: LoginBody) {
-  const result = validateData(body, schema);
-  if (result.errors) {
-    return createErrorMessage({
-      message: "validation.error",
-      result: result.errors,
-    });
-  }
-  return null;
-}
-
-async function findUser(username: string) {
-  const user = await prisma.user.findFirst({
-    where: { OR: [{ username }, { email: username }, { phone: username }] },
-  });
-  if (!user) {
-    return createErrorMessage({
-      message: "login.failed",
-      result: { username: "login.usernameNotFound" },
-    });
-  }
-  return user;
-}
-
-async function processLogin(body: LoginBody, user: User) {
-  const isPasswordValid = await comparePassword(body.password, user.password);
-  if (!isPasswordValid) {
-    return createErrorMessage({
-      message: "login.failed",
-      result: { password: "login.passwordNotMatch" },
-    });
-  }
-  const token = await signJWT(
-    { id: user.id, username: user.username, deviceId: body.deviceId },
-    true
-  );
-  return createSuccessMessage({
-    message: "login.success",
-    result: { token, user: { id: user.id, username: user.username } },
-  });
-}
-```
+Khi logic của function chính quá dài, tách thành các function con và đặt **phía dưới** function chính trong block `// functions` / `// end functions`. Handler chính thể hiện rõ từng bước: validate → gọi hàm nghiệp vụ → kiểm tra kết quả và trả lỗi bằng `context.status(...)` → trả response thành công. Tham khảo `getUser(data: LoginBody)` trong ví dụ trên; không dùng `any` cho tham số hàm phụ khi đã có type từ schema.
 
 ### Response format
 

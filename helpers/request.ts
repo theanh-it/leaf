@@ -1,14 +1,13 @@
-import { z } from "zod";
 import type { Context } from "elysia";
 
-export const validateData = async <S extends z.ZodType>(
-  data: unknown,
-  schema: S
+export const validateData = async <T>(
+  data: any,
+  schema: any
 ): Promise<
-  | { output: z.output<S>; errors: null }
-  | { output: null; errors: Record<string, string> }
+  { output: T; errors: null } | { output: null; errors: Record<string, string> }
 > => {
   const result = await schema.safeParseAsync(data);
+
   if (result.success) return { output: result.data, errors: null };
 
   return {
