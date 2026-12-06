@@ -60,6 +60,8 @@ const handleAdd = () => emit("add");
   justify-content: space-between;
   padding: $space-sm $space-md;
   > .title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: $font-size-lg;
     font-weight: $font-weight-bold;
     color: $color-text;
@@ -68,6 +70,8 @@ const handleAdd = () => emit("add");
     display: flex;
     align-items: center;
     gap: $space-md;
+    flex-wrap: wrap;
+    flex-shrink: 0;
   }
   > .actions > .item {
     display: flex;
@@ -80,6 +84,16 @@ const handleAdd = () => emit("add");
     &:hover {
       color: $color-primary;
     }
+  }
+}
+
+@media (max-width: 639px) {
+  .admin-card > .header {
+    flex-wrap: wrap;
+    gap: $space-sm;
+  }
+  .admin-card > .table {
+    min-width: 0;
   }
 }
 </style>

@@ -79,8 +79,10 @@ const selectTab = (key: string) => {
     background: #eee;
     padding: $space-sm;
     padding-bottom: 0px;
+    overflow-x: auto;
   }
   > .header > .item {
+    flex-shrink: 0;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -107,6 +109,13 @@ const selectTab = (key: string) => {
     &:not(.-active) {
       display: none;
     }
+  }
+}
+
+@media (max-width: 639px) {
+  .admin-tab > .header > .item {
+    padding: $space-sm $space-md;
+    gap: $space-sm;
   }
 }
 </style>

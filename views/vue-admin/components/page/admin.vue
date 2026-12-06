@@ -29,5 +29,12 @@ watch(
 <style scoped lang="scss">
 .admin-page {
   padding: $space;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .admin-page {
+    padding: $space-md;
+  }
 }
 </style>

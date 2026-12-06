@@ -11,6 +11,7 @@ import { ROUTER_NAME } from "@fe-admin/constants/router-name";
 
 const { route, goToLogin } = useAppRouter();
 const { user, logout } = useAuth();
+const emit = defineEmits<{ navigate: [] }>();
 
 const displayName = computed(
   () => user.value.fullname || user.value.username || "Admin"
@@ -81,6 +82,7 @@ onMounted(() => syncGroupFromRoute());
           :to="{ name: ROUTER_NAME.adminDashboard }"
           class="item nav-item"
           active-class="-active"
+          @click="emit('navigate')"
         >
           <span class="item-icon">
             <fa-icon icon="house" />
@@ -91,6 +93,7 @@ onMounted(() => syncGroupFromRoute());
           :to="{ name: ROUTER_NAME.adminUsers }"
           class="item nav-item"
           active-class="-active"
+          @click="emit('navigate')"
         >
           <span class="item-icon">
             <fa-icon icon="users" />
@@ -101,6 +104,7 @@ onMounted(() => syncGroupFromRoute());
           :to="{ name: ROUTER_NAME.adminBackup }"
           class="item nav-item"
           active-class="-active"
+          @click="emit('navigate')"
         >
           <span class="item-icon">
             <fa-icon icon="hard-drive" />

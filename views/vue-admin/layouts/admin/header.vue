@@ -4,10 +4,23 @@ import ButtonApp from "@fe-admin/components/app/button.vue";
 import { usePageInfo } from "@fe-admin/composables/page";
 
 const { pageInfo } = usePageInfo();
+
+defineProps<{ menuOpen?: boolean }>();
+const emit = defineEmits<{ "toggle-menu": [] }>();
 </script>
 
 <template>
   <div class="header-default">
+    <button
+      class="menutoggle"
+      type="button"
+      aria-label="Mở menu quản trị"
+      aria-controls="admin-navigation"
+      :aria-expanded="!!menuOpen"
+      @click="emit('toggle-menu')"
+    >
+      <fa-icon icon="bars" />
+    </button>
     <div class="info">
       <h3 class="title">{{ pageInfo.title }}</h3>
       <div class="breadcrumb">
@@ -38,6 +51,7 @@ const { pageInfo } = usePageInfo();
         variant="filled"
         radius="full"
         :badge="10"
+        aria-label="Thông báo"
       />
       <ButtonApp
         icon="message"
@@ -45,24 +59,32 @@ const { pageInfo } = usePageInfo();
         variant="filled"
         radius="full"
         :badge="10"
+        aria-label="Tin nhắn"
       />
-      <ButtonApp icon="user" color="primary" variant="filled" radius="full" />
+      <ButtonApp
+        icon="user"
+        color="primary"
+        variant="filled"
+        radius="full"
+        aria-label="Tài khoản"
+      />
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
 .header-default {
-  position: sticky;
-  top: 0;
-  z-index: $z-index-header;
-  width: 100%;
   display: flex;
+  align-items: center;
   gap: $space;
   padding: $space;
   box-shadow: 0 1px 3px #00000014;
   background-color: $white;
+  > .menutoggle {
+    display: none;
+  }
   > .info {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: $space-sm;
@@ -71,6 +93,7 @@ const { pageInfo } = usePageInfo();
     font-size: $font-size-xl;
     font-weight: 600;
     color: $black;
+    overflow-wrap: anywhere;
   }
   > .info > .breadcrumb {
     display: flex;
@@ -113,5 +136,46 @@ const { pageInfo } = usePageInfo();
   justify-content: flex-end;
   align-items: center;
   gap: $space;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1023px) {
+  .header-default {
+    flex-wrap: wrap;
+    gap: $space-sm;
+    padding: $space-md;
+
+    > .menutoggle {
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      min-width: 44px;
+      min-height: 44px;
+      border: 1px solid $color-border;
+      border-radius: $radius-md;
+      background: $white;
+      color: $color-primary;
+      cursor: pointer;
+    }
+    > .menutoggle:focus-visible {
+      outline: 2px solid $color-primary;
+      outline-offset: 2px;
+    }
+    > .info {
+      flex: 1;
+    }
+    > .info > .title {
+      font-size: $font-size-lg;
+    }
+    > .actions {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 479px) {
+  .header-default > .info {
+    flex-basis: calc(100% - 60px);
+  }
 }
 </style>
