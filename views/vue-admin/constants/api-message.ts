@@ -16,6 +16,8 @@ export const API_ERROR_MESSAGE: Record<string, string> = {
     "Bạn đăng ký quá nhiều lần. Vui lòng thử lại sau một phút.",
   "users.passwordTooLong": "Mật khẩu không được vượt quá 72 byte UTF-8.",
   "backups.fileNotFound": "Không tìm thấy file backup.",
+  "backups.invalidUpload":
+    "Chọn file backup database (.dump) hoặc files (.tar.gz) không rỗng.",
   "backups.invalidDatabase":
     "File database không hợp lệ. Hãy chọn bản backup .dump do ứng dụng tạo.",
   "backups.invalidArchive":

@@ -6,6 +6,14 @@ import type { ResponseApi } from "@fe-admin/types/api";
 
 export const list = () => api.get<BackupOverview>("backups");
 
+export const upload = (file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return baseApi
+    .post("backups", { body, retry: 0 })
+    .json<ResponseApi<BackupFileInfo>>();
+};
+
 export const download = (backup: BackupFileInfo) => {
   const kind = encodeURIComponent(backup.kind);
   const name = encodeURIComponent(backup.name);
@@ -13,8 +21,24 @@ export const download = (backup: BackupFileInfo) => {
   return baseApi.get(`backups/${kind}/${name}`).blob();
 };
 
+export const remove = (backup: BackupFileInfo) =>
+  baseApi
+    .delete(
+      `backups/${encodeURIComponent(backup.kind)}/${encodeURIComponent(backup.name)}`,
+      { retry: 0 }
+    )
+    .json<ResponseApi<Pick<BackupFileInfo, "kind" | "name">>>();
+
 export const restoreStatus = () =>
   api.get<RestoreJob | null>("backups/restore", { cache: "no-store" });
+
+export const restoreStored = (backup: BackupFileInfo, requestId: string) =>
+  baseApi
+    .post(
+      `backups/${encodeURIComponent(backup.kind)}/${encodeURIComponent(backup.name)}/restore`,
+      { json: { requestId }, retry: 0 }
+    )
+    .json<ResponseApi<RestoreJob>>();
 
 export const restore = (database: File, files: File, requestId: string) => {
   const body = new FormData();
@@ -31,4 +55,12 @@ export const restore = (database: File, files: File, requestId: string) => {
     .json<ResponseApi<RestoreJob>>();
 };
 
-export const backupsApi = { download, list, restore, restoreStatus };
+export const backupsApi = {
+  download,
+  list,
+  remove,
+  restore,
+  restoreStored,
+  restoreStatus,
+  upload,
+};

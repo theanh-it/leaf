@@ -34,8 +34,8 @@ export class RestoreBackupError extends Error {
 }
 
 export interface RestoreBackupOptions {
-  databasePath: string;
-  archivePath: string;
+  databasePath?: string;
+  archivePath?: string;
   filesDirectory?: string;
   databaseUrl?: string;
   pgRestorePath?: string;
@@ -47,10 +47,12 @@ export const getRestoreJob = (): RestoreJob | null =>
   backupState.restoreJob ? { ...backupState.restoreJob } : null;
 
 export const startRestoreBackup = (
-  database: File,
-  files: File,
+  database: Blob | undefined,
+  files: Blob | undefined,
   requestId: string = crypto.randomUUID()
 ): RestoreJob => {
+  if (!database && !files)
+    throw new RestoreBackupError("backups.restoreConfiguration");
   const release = acquireBackupOperation("restore");
   if (!release) throw new RestoreBackupError("backups.operationBusy");
 
@@ -68,11 +70,51 @@ export const startRestoreBackup = (
 export const restoreBackup = async (
   options: RestoreBackupOptions
 ): Promise<void> => {
-  const databaseUrl = options.databaseUrl ?? process.env.DATABASE_URL;
-  if (!databaseUrl)
+  if (!options.databasePath && !options.archivePath)
     throw new RestoreBackupError("backups.restoreConfiguration");
-  const env = databaseEnvironment(databaseUrl);
+  const databaseUrl = options.databaseUrl ?? process.env.DATABASE_URL;
+  if (options.databasePath && !databaseUrl)
+    throw new RestoreBackupError("backups.restoreConfiguration");
+  const env = options.databasePath ? databaseEnvironment(databaseUrl!) : {};
   const executable = options.pgRestorePath ?? config.backup.pgRestorePath;
+
+  options.onPhase?.("validating");
+  if (options.databasePath) {
+    const header = await Bun.file(options.databasePath).slice(0, 5).text();
+    if (header !== "PGDMP")
+      throw new RestoreBackupError("backups.invalidDatabase");
+    await runPgRestore(
+      executable,
+      ["--list", options.databasePath],
+      env,
+      "backups.invalidDatabase"
+    );
+  }
+  const restoreDatabase = async () => {
+    if (!options.databasePath) return;
+    options.onPhase?.("database");
+    await runPgRestore(
+      executable,
+      [
+        "--clean",
+        "--if-exists",
+        "--single-transaction",
+        "--exit-on-error",
+        "--no-owner",
+        "--no-privileges",
+        "--dbname",
+        env.PGDATABASE!,
+        options.databasePath,
+      ],
+      env,
+      "backups.restoreFailed"
+    );
+  };
+  if (!options.archivePath) {
+    await restoreDatabase();
+    return;
+  }
+
   const target = path.resolve(
     options.filesDirectory ?? config.backup.filesDirectory
   );
@@ -80,16 +122,6 @@ export const restoreBackup = async (
     throw new RestoreBackupError("backups.restoreConfiguration");
   }
 
-  options.onPhase?.("validating");
-  const header = await Bun.file(options.databasePath).slice(0, 5).text();
-  if (header !== "PGDMP")
-    throw new RestoreBackupError("backups.invalidDatabase");
-  await runPgRestore(
-    executable,
-    ["--list", options.databasePath],
-    env,
-    "backups.invalidDatabase"
-  );
   const archiveRoot = await validateArchive(
     options.archivePath,
     options.maxExtractedSize ?? config.backup.restoreMaxExtractedSize
@@ -137,23 +169,7 @@ export const restoreBackup = async (
 
     await rename(extractedRoot, target);
     filesReplaced = true;
-    options.onPhase?.("database");
-    await runPgRestore(
-      executable,
-      [
-        "--clean",
-        "--if-exists",
-        "--single-transaction",
-        "--exit-on-error",
-        "--no-owner",
-        "--no-privileges",
-        "--dbname",
-        env.PGDATABASE!,
-        options.databasePath,
-      ],
-      env,
-      "backups.restoreFailed"
-    );
+    await restoreDatabase();
   } catch (error) {
     try {
       if (filesReplaced) await rm(target, { recursive: true, force: true });
@@ -191,16 +207,20 @@ export const restoreBackup = async (
 
 async function runUploadedRestore(
   job: RestoreJob,
-  database: File,
-  files: File
+  database: Blob | undefined,
+  files: Blob | undefined
 ): Promise<void> {
   let workspace: string | undefined;
   try {
     workspace = await mkdtemp(path.join(tmpdir(), "leaf-restore-upload-"));
-    const databasePath = path.join(workspace, "database.dump");
-    const archivePath = path.join(workspace, "files.tar.gz");
-    await Bun.write(databasePath, database);
-    await Bun.write(archivePath, files);
+    const databasePath = database
+      ? path.join(workspace, "database.dump")
+      : undefined;
+    const archivePath = files
+      ? path.join(workspace, "files.tar.gz")
+      : undefined;
+    if (databasePath && database) await Bun.write(databasePath, database);
+    if (archivePath && files) await Bun.write(archivePath, files);
     await restoreBackup({
       databasePath,
       archivePath,

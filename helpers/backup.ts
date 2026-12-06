@@ -1,4 +1,12 @@
-import { lstat, readdir, stat } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  rename,
+  rm,
+  stat,
+  unlink,
+} from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 
 export type BackupKind = "database" | "files";
@@ -42,6 +50,39 @@ export class BackupFileNotFoundError extends Error {
 }
 
 const MAX_CONCURRENT_STATS = 16;
+
+/** Lưu bản upload qua file tạm để danh sách không đọc file đang ghi dở. */
+export const saveBackup = async (
+  file: File,
+  kind: BackupKind,
+  options: ListBackupsOptions = {}
+): Promise<BackupFileInfo> => {
+  const directories = resolveBackupDirectories(options);
+  const directory =
+    kind === "database"
+      ? directories.databaseDirectory
+      : directories.filesDirectory;
+  const extension = kind === "database" ? "dump" : "tar.gz";
+  const name = `${kind}-upload-${Bun.randomUUIDv7()}.${extension}`;
+  const filePath = join(directory, name);
+  const temporaryPath = `${filePath}.tmp`;
+
+  await mkdir(directory, { recursive: true });
+  try {
+    await Bun.write(temporaryPath, file);
+    await rename(temporaryPath, filePath);
+    const fileStat = await stat(filePath);
+    return {
+      name,
+      kind,
+      format: extension,
+      size: fileStat.size,
+      modifiedAt: fileStat.mtime.toISOString(),
+    };
+  } finally {
+    await rm(temporaryPath, { force: true });
+  }
+};
 
 /** Đọc metadata backup trực tiếp từ filesystem, không truy vấn database. */
 export const listBackups = async (
@@ -88,6 +129,32 @@ export const getBackupFile = async (
       throw new BackupFileNotFoundError();
     }
 
+    throw error;
+  }
+};
+
+/** Chỉ xóa file backup thường; không xóa thư mục hoặc đi theo symlink. */
+export const removeBackupFile = async (
+  kind: BackupKind,
+  name: string,
+  options: ListBackupsOptions = {}
+): Promise<void> => {
+  if (!isSafeBackupName(name)) throw new BackupFileNotFoundError();
+  const directories = resolveBackupDirectories(options);
+  const directory =
+    kind === "database"
+      ? directories.databaseDirectory
+      : directories.filesDirectory;
+  const filePath = resolve(directory, name);
+
+  try {
+    const fileStat = await lstat(filePath);
+    if (!fileStat.isFile()) throw new BackupFileNotFoundError();
+    await unlink(filePath);
+  } catch (error) {
+    if (error instanceof BackupFileNotFoundError || isNotFoundError(error)) {
+      throw new BackupFileNotFoundError();
+    }
     throw error;
   }
 };

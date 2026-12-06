@@ -14,11 +14,16 @@ import { backupsApi } from "@fe-admin/apis/backups";
 import { API_ERROR_MESSAGE } from "@fe-admin/constants/api-message";
 import { useValidate } from "@fe-admin/composables/validate";
 import { customRule, requiredRule } from "@fe-admin/helpers/validate-rule";
-import type { RestoreJob, RestorePhase } from "@fe-admin/types/backup";
+import type {
+  BackupFileInfo,
+  RestoreJob,
+  RestorePhase,
+} from "@fe-admin/types/backup";
 import type { ResponseApi } from "@fe-admin/types/api";
 
 const open = defineModel<boolean>({ default: false });
-const emit = defineEmits<{ restored: [] }>();
+const props = defineProps<{ backup?: BackupFileInfo | null }>();
+const emit = defineEmits<{ restored: []; busy: [value: boolean] }>();
 const panel = ref<HTMLElement | null>(null);
 const form = ref({ database: null as File | null, files: null as File | null });
 const job = ref<RestoreJob | null>(null);
@@ -47,15 +52,17 @@ const rules = computed(() => ({
 }));
 const { v$, errors, setApiErrors } = useValidate(form, rules);
 const phaseLabels: Record<RestorePhase, string> = {
-  preparing: "Đang lưu file backup trên máy chủ…",
-  validating: "Đang kiểm tra database và giải nén files…",
+  preparing: "Đang chuẩn bị bản backup trên máy chủ…",
+  validating: "Đang kiểm tra bản backup…",
   files: "Đang thay thế thư mục files…",
   database: "Đang khôi phục database…",
   completed: "Khôi phục hoàn tất.",
 };
 const progressLabel = computed(() =>
   uploading.value
-    ? "Đang tải 2 file lên máy chủ…"
+    ? props.backup
+      ? "Đang bắt đầu khôi phục bản backup trên máy chủ…"
+      : "Đang tải 2 file lên máy chủ…"
     : job.value
       ? phaseLabels[job.value.phase]
       : ""
@@ -76,9 +83,8 @@ const handleRestore = async () => {
   if (busy.value) return;
   setApiErrors({});
   if (
-    !(await v$.value.$validate()) ||
-    !form.value.database ||
-    !form.value.files
+    !props.backup &&
+    (!(await v$.value.$validate()) || !form.value.database || !form.value.files)
   )
     return;
 
@@ -88,11 +94,13 @@ const handleRestore = async () => {
   message.value = "";
 
   try {
-    const response = await backupsApi.restore(
-      form.value.database,
-      form.value.files,
-      requestId
-    );
+    const response = props.backup
+      ? await backupsApi.restoreStored(props.backup, requestId)
+      : await backupsApi.restore(
+          form.value.database!,
+          form.value.files!,
+          requestId
+        );
     job.value = response.result;
     schedulePoll();
   } catch (error) {
@@ -104,10 +112,10 @@ const handleRestore = async () => {
       if (response?.result) setApiErrors(response.result);
       message.value =
         API_ERROR_MESSAGE[response?.message ?? ""] ??
-        "Không thể tải backup lên máy chủ.";
+        "Không thể bắt đầu khôi phục backup.";
     } else {
       message.value =
-        "Mất kết nối khi gửi backup. Đang kiểm tra xem máy chủ đã bắt đầu khôi phục chưa…";
+        "Mất kết nối. Đang kiểm tra xem máy chủ đã bắt đầu khôi phục chưa…";
     }
     // Không gửi lại POST: máy chủ có thể đã nhận đủ file trước khi mất kết nối.
     await readStatus(error instanceof HTTPError);
@@ -209,6 +217,8 @@ watch(open, async (value) => {
   }
 });
 
+watch(busy, (value) => emit("busy", value), { immediate: true });
+
 onMounted(() => {
   void readStatus(true);
 });
@@ -243,11 +253,20 @@ onBeforeUnmount(() => {
             />
           </div>
           <p class="warning">
-            Database và files hiện tại sẽ được thay thế. Chọn hai file thuộc
-            cùng lần backup và từ nguồn bạn tin cậy.
+            <template v-if="backup">
+              {{ backup.kind === "database" ? "Database" : "Thư mục files" }}
+              hiện tại sẽ được thay thế bằng bản backup đã chọn.
+            </template>
+            <template v-else>
+              Database và files hiện tại sẽ được thay thế. Chọn hai file thuộc
+              cùng lần backup và từ nguồn bạn tin cậy.
+            </template>
           </p>
           <form class="restore-form" @submit.prevent="handleRestore">
-            <label class="field">
+            <p v-if="backup" class="selection">
+              <strong>File khôi phục:</strong> {{ backup.name }}
+            </p>
+            <label v-if="!backup" class="field">
               <span class="label">Backup database (.dump)</span>
               <input
                 class="input"
@@ -260,7 +279,7 @@ onBeforeUnmount(() => {
                 errors.database
               }}</span>
             </label>
-            <label class="field">
+            <label v-if="!backup" class="field">
               <span class="label">Backup files (.tar.gz)</span>
               <input
                 class="input"
@@ -284,10 +303,10 @@ onBeforeUnmount(() => {
                 aria-label="Tiến trình khôi phục"
               />
               <p v-if="busy" class="hint">
-                Vui lòng chờ hoàn tất. Khi đã tiếp nhận file, máy chủ sẽ tiếp
-                tục khôi phục nếu bạn rời trang.
+                Vui lòng chờ hoàn tất. Khi đã bắt đầu, máy chủ sẽ tiếp tục khôi
+                phục nếu bạn rời trang.
               </p>
-              <p v-if="successful" class="hint">
+              <p v-if="successful && backup?.kind !== 'files'" class="hint">
                 Tài khoản và mật khẩu cũng được khôi phục theo bản backup. Bạn
                 nên đăng nhập lại.
               </p>
@@ -403,6 +422,11 @@ onBeforeUnmount(() => {
   > .notice {
     color: $color-warning-hover;
     font-size: $font-size-sm;
+  }
+  > .selection {
+    margin: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
   }
   > .footer {
     display: flex;

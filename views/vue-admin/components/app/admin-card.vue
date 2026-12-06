@@ -21,8 +21,10 @@ const handleAdd = () => emit("add");
     <LoadingApp v-if="loading" position="absolute" />
     <div class="header">
       <h3 class="title">{{ title }}</h3>
-      <div v-if="showAdd !== false" class="actions">
+      <div class="actions">
+        <slot v-if="$slots.action" name="action" />
         <ButtonApp
+          v-else-if="showAdd !== false"
           size="sm"
           color="success"
           icon="plus"

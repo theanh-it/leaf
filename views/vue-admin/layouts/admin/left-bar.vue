@@ -105,7 +105,7 @@ onMounted(() => syncGroupFromRoute());
           <span class="item-icon">
             <fa-icon icon="hard-drive" />
           </span>
-          <span class="label">Backup</span>
+          <span class="label">Backup / Restore</span>
         </RouterLink>
         <animateTransform class="item nav-item" active-class="-active">
           <span class="item-icon">

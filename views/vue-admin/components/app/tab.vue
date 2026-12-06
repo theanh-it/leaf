@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 
-const { tabs } = defineProps<{
+const { tabs, hiddenBorderRadius } = defineProps<{
   tabs: {
     icon?: string;
     label: string;
     key: string;
   }[];
+  hiddenBorderRadius?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -34,7 +35,7 @@ const selectTab = (key: string) => {
 </script>
 
 <template>
-  <div class="admin-tab">
+  <div :class="['admin-tab', { '-hidden-border-radius': hiddenBorderRadius }]">
     <div class="header">
       <div
         v-for="tab in tabs"
@@ -68,6 +69,9 @@ const selectTab = (key: string) => {
   height: 100%;
   border-radius: $radius-md;
   overflow: hidden;
+  &.-hidden-border-radius {
+    border-radius: 0;
+  }
   > .header {
     display: flex;
     flex-direction: row;

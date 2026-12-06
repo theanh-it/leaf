@@ -9,10 +9,14 @@ import type { BackupFileInfo } from "@fe-admin/types/backup";
 defineProps<{
   items: BackupFileInfo[];
   downloadingKey?: string | null;
+  deletingKey?: string | null;
+  restoring?: boolean;
 }>();
 
 const emit = defineEmits<{
   (event: "download", backup: BackupFileInfo): void;
+  (event: "restore", backup: BackupFileInfo): void;
+  (event: "delete", backup: BackupFileInfo): void;
 }>();
 
 const headers = [
@@ -60,13 +64,29 @@ const formatFileSize = (bytes: number): string => {
         <ColAction>
           <ButtonApp
             size="sm"
+            color="warning"
+            icon="rotate"
+            label="Khôi phục"
+            :disabled="restoring || !!deletingKey"
+            @click="emit('restore', row)"
+          />
+          <ButtonApp
+            size="sm"
             color="primary"
             :icon="downloadingKey === getBackupKey(row) ? 'rotate' : 'download'"
             :label="
               downloadingKey === getBackupKey(row) ? 'Đang tải...' : 'Tải xuống'
             "
-            :disabled="downloadingKey !== null"
+            :disabled="!!downloadingKey || restoring || !!deletingKey"
             @click="emit('download', row)"
+          />
+          <ButtonApp
+            size="sm"
+            color="danger"
+            icon="trash"
+            :label="deletingKey === getBackupKey(row) ? 'Đang xóa…' : 'Xóa'"
+            :disabled="!!downloadingKey || restoring || !!deletingKey"
+            @click="emit('delete', row)"
           />
         </ColAction>
       </template>

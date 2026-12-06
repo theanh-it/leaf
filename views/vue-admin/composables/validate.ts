@@ -1,5 +1,6 @@
 import { type Ref, ref, computed } from "vue";
 import { useVuelidate } from "@vuelidate/core";
+import type { GlobalConfig } from "@vuelidate/core";
 
 import { API_ERROR_MESSAGE } from "@fe-admin/constants/api-message";
 
@@ -15,9 +16,13 @@ const getFirstErrorMessage = (field: any) => {
   return first.$message.toString();
 };
 
-export const useValidate = (inputForm: Ref<InputForm>, rules: Ref<any>) => {
+export const useValidate = (
+  inputForm: Ref<InputForm>,
+  rules: Ref<any>,
+  config: GlobalConfig = {}
+) => {
   const keys = Object.keys(inputForm.value);
-  const v$ = useVuelidate(rules, inputForm);
+  const v$ = useVuelidate(rules, inputForm, config);
 
   const apiErrors = ref<{ [name: string]: string }>({});
   const isApiErrors = computed(() => {
