@@ -68,13 +68,13 @@ const selectItem = (value: string) => {
   emit("change", value);
 };
 
+const searchKey = ref<string>("");
 const resultItems = ref<any[]>([]);
 const resetResultItems = () => {
   resultItems.value = items.value.list;
 };
-const handleSearch = (e: Event) => {
-  const target = e.target as HTMLInputElement;
-  const search = slug(target.value);
+const handleSearch = (str: string) => {
+  const search = slug(str);
 
   if (!search) {
     resultItems.value = items.value.list;
@@ -85,6 +85,11 @@ const handleSearch = (e: Event) => {
     item.slug.includes(search)
   );
 };
+
+watch(searchKey, (value) => handleSearch(value), {
+  immediate: true,
+  deep: true,
+});
 
 watch(
   () => items.value.list,
@@ -99,7 +104,9 @@ watch(
 
 const handleClickOutside = (e: MouseEvent) => {
   const target = e.target as HTMLElement;
+
   if (target.closest(`#search-${selectId}`)) return;
+  if (target.closest(`.icon.-clear`)) return;
   toggleModal();
 };
 
@@ -124,16 +131,17 @@ watch(isOpenModal, (newVal) => {
       >
         <span class="label">{{ selectedItem?.label }}</span>
         <fa-icon
-          :icon="['fas', isOpenModal ? 'close' : 'chevron-down']"
-          class="icon"
+          :icon="['fas', 'chevron-down']"
+          :class="['icon', { '-active': isOpenModal }]"
         />
       </div>
       <div v-if="isOpenModal" class="option">
         <AdminInput
+          v-model="searchKey"
           :id="`search-${selectId}`"
           placeholder="Tìm kiếm..."
+          height="31px"
           class="search"
-          @input="handleSearch"
         />
         <div class="block">
           <div
@@ -157,6 +165,7 @@ watch(isOpenModal, (newVal) => {
   display: flex;
   flex-direction: column;
   gap: $space-sm;
+  background-color: $white;
   // vô hiệu hóa bôi đen text
   user-select: none;
   -webkit-user-select: none;
@@ -182,13 +191,14 @@ watch(isOpenModal, (newVal) => {
   position: relative;
   > .selected {
     width: 100%;
-    height: 39px;
+    min-height: 36px;
+    max-height: 36px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: $space-xs;
-    padding: $space-sm $space-md;
-    border: 2px solid $color-border;
+    padding: $space-sm $space-sm $space-sm $space-md;
+    border: 2px solid $color-border-bold;
     border-radius: $radius-sm;
     font-size: $font-size-md;
     font-family: $font-family;
@@ -200,11 +210,24 @@ watch(isOpenModal, (newVal) => {
       border-color: material-color(blue, 200);
     }
   }
+  > .selected > .label {
+    width: 100%;
+    // overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  > .selected > .icon {
+    font-size: 12px;
+    transition: $time;
+    transform: rotateX(-180deg);
+    &.-active {
+      transform: rotateX(0deg);
+    }
+  }
   > .option {
     position: absolute;
     top: 100%;
     left: 0;
-    width: 100%;
+    min-width: max-content;
     max-height: 200px;
     overflow-x: hidden;
     background: $white;
@@ -220,6 +243,7 @@ watch(isOpenModal, (newVal) => {
   }
   > .option > .block {
     width: 100%;
+    // min-width: max-content;
     max-height: 250px;
     overflow-y: auto;
     display: flex;

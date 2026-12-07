@@ -111,6 +111,7 @@ const isOnlyIcon = computed(() => !label && icon);
   }
   > .wrapper > .icon {
     color: material-color(grey, 600);
+    font-size: 12px;
   }
   > .wrapper > .badge {
     position: absolute;
@@ -136,6 +137,9 @@ const isOnlyIcon = computed(() => !label && icon);
   > .icon {
     font-size: $font-size-md;
   }
+}
+.button-app.-size-md {
+  max-height: 36px;
 }
 .button-app.-size-md > .wrapper {
   padding: 10px 16px;

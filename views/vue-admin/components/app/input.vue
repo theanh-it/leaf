@@ -3,15 +3,19 @@ const {
   error,
   direction = "column",
   type = "text",
+  height = "36px",
 } = defineProps<{
   label?: string;
   placeholder?: string;
   error?: string;
   direction?: "row" | "column";
   type?: "text" | "password";
+  height?: string;
 }>();
 
 const model = defineModel<string>({ default: "" });
+
+const onClear = () => (model.value = "");
 </script>
 
 <template>
@@ -29,7 +33,7 @@ const model = defineModel<string>({ default: "" });
           v-if="model"
           icon="xmark"
           class="icon -clear"
-          @click="model = ''"
+          @click="onClear"
         />
       </div>
     </div>
@@ -42,6 +46,8 @@ const model = defineModel<string>({ default: "" });
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-height: v-bind(height);
+  max-height: v-bind(height);
   > .error {
     font-size: $font-size-sm;
     color: $red;
@@ -50,6 +56,7 @@ const model = defineModel<string>({ default: "" });
 
 .input-app > .block {
   display: flex;
+  height: 100%;
   &.-row {
     flex-direction: row;
     align-items: center;
@@ -70,9 +77,10 @@ const model = defineModel<string>({ default: "" });
   }
   > .wrapper > .input {
     width: 100%;
-    padding: 10px 25px 10px 12px;
+    height: 100%;
+    padding: 8px 25px 8px 12px;
     border-radius: $radius-sm;
-    border: 2px solid $color-border;
+    border: 2px solid $color-border-bold;
     background-color: $white;
     outline: none;
     transition: $time-fast;

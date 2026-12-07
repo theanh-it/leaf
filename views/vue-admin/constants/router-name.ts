@@ -4,6 +4,7 @@ export const ROUTER_NAME = {
   adminDashboard: "admin-dashboard",
   adminLogin: "admin-login",
   adminRedirect: "admin-redirect",
+  adminTest: "admin-test",
   adminUsers: "admin-users",
   adminUsersAdd: "admin-users-add",
   adminUsersId: "admin-users-id",
